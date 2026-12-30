@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>littleboxd</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: Georgia; max-width: 560px; margin: 24px auto; padding: 0 16px; background: #e8d1a7; color: 442d1c; }
+    h1 { color: #743014; margin-bottom: 4px; }
+    #info { color: #5E6472; }
+    ul { list-style: none; padding: 0; }
+    li { background: #b7b799; border-radius: 12px; padding: 10px 14px; margin: 10px 0; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+    .form { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+    input, select, button { font: inherit; padding: 6px 10px; border: 1px solid #c9cfe0; border-radius: 8px; }
+    #contentInput { flex: 1; min-width: 180px; }
+    #postBtn { background: #743014; color: #e8d1a7 ; border: 0; }
+    li button { margin: 6px 0 0 8px; background: white; cursor: pointer; }
+    .review-box {margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Our Letterboxd!</h1>
+  <div class="form">
+    <input id="nameInput" type="text" placeholder="name" maxlength="30">
+    <input id="contentInput" type="text" placeholder="movie name (year)" maxlength="200">
+    <input id="reviewInput" type="text" placeholder="what your opinion?" maxlength="200">
+    <select id="emojiInput">
+      
+      <option>⭐</option>
+      <option>⭐⭐</option>
+      <option>⭐⭐⭐</option>
+      <option>⭐⭐⭐⭐</option>
+      <option>⭐⭐⭐⭐⭐</option>
+    </select>
+    <button id="postBtn">post</button>
+  </div>
+  <p id="info">loading...</p>
+  <ul id="list"></ul>
+
+  <script>
+    // 1) ข้อมูลสำหรับเชื่อมต่อ (คัดลอกจากหน้า Connect ของ Supabase)
+    const SUPABASE_URL = "https://cydktrevjpgduzdwkxcz.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_fSsSoKrjjC5AVjJ7IwpEyQ_zecgvlVq";
+
+    // 2) สร้างตัวเชื่อมต่อฐานข้อมูล ตั้งชื่อว่า db
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const info = document.querySelector("#info");
+
+    const list = document.querySelector("#list");
+
+    // อ่านข้อความทั้งหมด แล้วแสดงเป็นรายการ
+    async function loadMessages() {
+      const { data, error } = await db
+        .from("messages")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        info.textContent = "loading failed: " + error.message;
+        return;
+      }
+      info.textContent = "There are " + data.length + " messages in total";
+      if (data.length === 0) {
+        info.textContent = "no messages yet bet the first to post!";
+      }
+      list.innerHTML = "";                // ล้างรายการเดิมก่อน
+
+      for (const msg of data) {           // ทำซ้ำทีละแถว
+        const li = document.createElement("li");
+        li.textContent = msg.emoji + " " + msg.name + ": " + msg.content;
+        if (msg.review) {
+          const reviewBox = document.createElement("div");
+          reviewBox.className = "review-box";
+          reviewBox.textContent = msg.review;
+          li.appendChild(reviewBox)
+          }
+
+
+        // ปุ่มถูกใจ
+        const likeBtn = document.createElement("button");
+        likeBtn.textContent = "❤️ " + msg.likes;
+        likeBtn.addEventListener("click", function () {
+          likeMessage(msg);
+        });
+        li.appendChild(likeBtn);
+        const editBtn = document.createElement("button");
+        editBtn.textContent = "✏️edit ";
+        editBtn.addEventListener("click", function () {
+          editMessage(msg.id);
+        });
+        li.appendChild(editBtn);
+
+        // ปุ่มลบ
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "🗑️ deleted";
+        delBtn.addEventListener("click", function () {
+           if (delBtn.textContent === "🗑️ deleted") {
+            delBtn.textContent = "are you sure? press again";
+          } else {
+            deleteMessage(msg.id);
+          }
+          
+        });
+        li.appendChild(delBtn);
+        list.appendChild(li);
+      }
+    }
+
+    // แก้ไขข้อมูล: เพิ่มจำนวนถูกใจของข้อความนั้น 1
+    async function likeMessage(msg) {
+      const { error } = await db
+        .from("messages")
+        .update({ likes: msg.likes + 1 })
+        .eq("id", msg.id);
+
+      if (error) {
+        info.textContent = "liked failed: " + error.message;
+        return;
+      }
+      loadMessages();
+    }
+
+    // ลบข้อมูล: ลบเฉพาะแถวที่ id ตรงกัน
+    async function deleteMessage(id) {
+      const { error } = await db
+        .from("messages")
+        .delete()
+        .eq("id", id);
+
+      if (error) {
+        info.textContent = "deleted failed: " + error.message;
+        return;
+      }
+      loadMessages();
+    }
+    
+    async function editMessage(id) {
+      const newText = contentInput.value.trim();
+      if (newText === "") {
+        info.textContent = "filled the new text in the text box before press edit";
+        return;
+      }
+      const { error } = await db
+        .from("messages")
+        .update({ content: newText })
+        .eq("id", id);
+      if (error) {
+        info.textContent = "edit failed: " + error.message;
+        return;
+      }
+      contentInput.value = "";
+      loadMessages();
+    }
+
+
+    const nameInput = document.querySelector("#nameInput");
+    const contentInput = document.querySelector("#contentInput");
+    const emojiInput = document.querySelector("#emojiInput");
+    const reviewInput = document.querySelector("#reviewInput");
+    // เพิ่มข้อความใหม่ลงฐานข้อมูล เมื่อกดปุ่มโพสต์
+    document.querySelector("#postBtn").addEventListener("click", async function () {
+      const name = nameInput.value.trim();
+      const content = contentInput.value.trim();
+
+      if (name === "" || content === "") {
+        info.textContent = "filled all the blank before submit!";
+        return;
+      }
+
+      const { error } = await db
+        .from("messages")
+        .insert({ name : name, content    : content, emoji : emojiInput.value, review: reviewInput.value.trim() });
+
+      if (error) {
+        info.textContent = "post failed: " + error.message;
+        return;
+      }
+
+      contentInput.value = "";   // ล้างช่องข้อความ
+      reviewInput.value = "";   
+      loadMessages();                     // โหลดรายการใหม่ ให้เห็นข้อความที่เพิ่งโพสต์
+    });
+
+    loadMessages();
+    
+    
+  </script>
+  <p> by sarinpat wutthisas no.6 ( 36.10 ) </p>
+</body>
+</html>
